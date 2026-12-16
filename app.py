@@ -8,7 +8,6 @@ from utils.data_loader import (
     ATRIBUT_INTI,
     TARGET_THRESHOLD,
     fmt_rp,
-    fmt_rp_short,
     load_all_data,
 )
 
@@ -158,6 +157,46 @@ st.markdown(
 )
 
 
+def fmt_rp_short(val, decimals=None) -> str:
+    """Format Rupiah singkat otomatis: rb -> jt -> M (Miliar) -> T (Triliun)."""
+    if val is None or pd.isna(val):
+        return "Rp0"
+
+    tanda = "-" if val < 0 else ""
+    abs_val = abs(float(val))
+
+    if abs_val >= 1_000_000_000_000:
+        nilai = abs_val / 1_000_000_000_000
+        d = (2 if nilai < 10 else 1) if decimals is None else decimals
+        return f"{tanda}Rp{nilai:.{d}f} T".replace(".", ",")
+    elif abs_val >= 1_000_000_000:
+        nilai = abs_val / 1_000_000_000
+        d = (2 if nilai < 10 else 1) if decimals is None else decimals
+        return f"{tanda}Rp{nilai:.{d}f} M".replace(".", ",")
+    elif abs_val >= 1_000_000:
+        nilai = abs_val / 1_000_000
+        d = (2 if nilai < 10 else 1) if decimals is None else decimals
+        return f"{tanda}Rp{nilai:.{d}f} jt".replace(".", ",")
+    elif abs_val >= 1_000:
+        return f"{tanda}Rp{abs_val / 1_000:.0f} rb"
+    else:
+        return f"{tanda}Rp{abs_val:,.0f}".replace(",", ".")
+
+
+def get_rp_scale(max_val) -> tuple[float, str]:
+    """Tentukan skala sumbu grafik otomatis: (pembagi, label_satuan)."""
+    abs_max = abs(float(max_val)) if (max_val is not None and pd.notna(max_val)) else 0.0
+    if abs_max >= 1_000_000_000_000:
+        return 1e12, "Triliun Rp"
+    elif abs_max >= 1_000_000_000:
+        return 1e9, "Miliar Rp"
+    elif abs_max >= 1_000_000:
+        return 1e6, "Juta Rp"
+    elif abs_max >= 1_000:
+        return 1e3, "Ribu Rp"
+    return 1.0, "Rp"
+
+
 def render_chart(
     fig: go.Figure,
     title: str,
@@ -166,7 +205,7 @@ def render_chart(
     legend_bottom: bool = False,
     right_margin: int = 35,
 ) -> None:
-    """Render judul di atas kanvas dan terapkan tata letak Plotly anti-tumpuk secara seragam."""
+    """Render judul di atas kanvas dan terapkan tata letak Plotly anti tumpuk secara seragam."""
     st.markdown(f'<div class="chart-title">{title}</div>', unsafe_allow_html=True)
 
     if has_legend and legend_bottom:
@@ -226,7 +265,7 @@ try:
     data = load_all_data()
 except Exception as e:
     st.error(
-        f"Gagal memuat file Excel mentah. Pastikan 7 file `.xlsx` berada di folder `data/`.\n\nDetail: {e}"
+        f"7 file `.xlsx` berada di folder `data/`.\n\nDetail: {e}"
     )
     st.stop()
 
@@ -241,7 +280,7 @@ faq_audit_all = data["rm2"]
 
 
 # ==============================================================================
-# SIDEBAR — FILTER GLOBAL & SIMULASI MARGIN
+# SIDEBAR FILTER GLOBAL & SIMULASI MARGIN
 # ==============================================================================
 all_months = sorted(tx_all["bulan"].dropna().unique().tolist())
 all_categories = sorted(df_kat["Kategori"].dropna().unique().tolist())
@@ -365,7 +404,7 @@ cust_f = df_cust[df_cust["segmen_preferensi"].isin(sel_segments)].copy()
 st.markdown(
     """
     <div class="brk-banner">
-        <h1>Dashboard Analitik Bisnis & Kesiapan AI — Batik Riana Kesuma</h1>
+        <h1>Dashboard Analitik Bisnis Batik Riana Kesuma</h1>
         <p>Integrasi Performa Penjualan, Kesiapan Katalog Produk, Perilaku Pelanggan & Storefront, serta Evaluasi Chatbot AI & Cakupan FAQ</p>
     </div>
     """,
@@ -386,7 +425,7 @@ st.markdown(
 
 
 # ==============================================================================
-# NAVIGASI 4 TAB UTAMA
+# 4 TAB UTAMA
 # ==============================================================================
 tab1, tab2, tab3, tab4 = st.tabs(
     [
@@ -411,7 +450,7 @@ with tab1:
     total_units = int(items_valid_f["qty"].sum())
 
     c1, c2, c3, c4, c5 = st.columns(5)
-    c1.metric("Total Omzet Bersih", fmt_rp_short(total_omzet), help=f"Nilai persis: {fmt_rp(total_omzet)} (pesanan non-batal).")
+    c1.metric("Total Omzet Bersih", fmt_rp_short(total_omzet), help=f"Nilai persis: {fmt_rp(total_omzet)} (pesanan non batal).")
     c2.metric(
         f"Estimasi Laba ({margin_pct}%)",
         fmt_rp_short(est_profit),
@@ -469,52 +508,72 @@ with tab1:
                 monthly["Jumlah_Order"] > 0, monthly["Omzet_Rp"] / monthly["Jumlah_Order"], 0
             )
             monthly["Estimasi_Laba_Rp"] = monthly["Omzet_Rp"] * (margin_pct / 100.0)
+            monthly["Omzet_Fmt"] = monthly["Omzet_Rp"].apply(fmt_rp_short)
+            monthly["Laba_Fmt"] = monthly["Estimasi_Laba_Rp"].apply(fmt_rp_short)
+            monthly["AOV_Fmt"] = monthly["AOV_Rp"].apply(fmt_rp)
+
+            trend_div, trend_unit = get_rp_scale(monthly["Omzet_Rp"].max())
 
             fig_trend = go.Figure()
             fig_trend.add_trace(
                 go.Bar(
                     x=monthly["bulan"],
-                    y=monthly["Omzet_Rp"] / 1e6,
-                    name="Omzet Bersih (Juta Rp)",
+                    y=monthly["Omzet_Rp"] / trend_div,
+                    name=f"Omzet Bersih ({trend_unit})",
                     marker_color=PALETTE["sogan_mid"],
                     customdata=np.stack(
-                        [monthly["Jumlah_Order"], monthly["Total_Unit"], monthly["AOV_Rp"]], axis=-1
+                        [
+                            monthly["Omzet_Fmt"],
+                            monthly["Jumlah_Order"],
+                            monthly["Total_Unit"].astype(int),
+                            monthly["AOV_Fmt"],
+                        ],
+                        axis=-1,
                     ),
                     hovertemplate=(
-                        "<b>%{x}</b><br>Omzet: Rp%{y:.2f} jt<br>"
-                        "Order Valid: %{customdata[0]}<br>"
-                        "Unit Terjual: %{customdata[1]:.0f} pcs<br>"
-                        "AOV: Rp%{customdata[2]:,.0f}<extra></extra>"
+                        "<b>%{x}</b><br>Omzet: %{customdata[0]}<br>"
+                        "Order Valid: %{customdata[1]}<br>"
+                        "Unit Terjual: %{customdata[2]} pcs<br>"
+                        "AOV: %{customdata[3]}<extra></extra>"
                     ),
                 )
             )
             fig_trend.add_trace(
                 go.Scatter(
                     x=monthly["bulan"],
-                    y=monthly["Estimasi_Laba_Rp"] / 1e6,
-                    name=f"Est. Laba {margin_pct}% (Juta Rp)",
+                    y=monthly["Estimasi_Laba_Rp"] / trend_div,
+                    name=f"Est. Laba {margin_pct}% ({trend_unit})",
                     mode="lines+markers",
                     line=dict(color=PALETTE["gold"], width=3),
                     marker=dict(size=7, color=PALETTE["sogan_dark"], line=dict(width=2, color=PALETTE["gold"])),
-                    hovertemplate="<b>%{x}</b><br>Est. Laba: Rp%{y:.2f} jt<extra></extra>",
+                    customdata=monthly["Laba_Fmt"],
+                    hovertemplate="<b>%{x}</b><br>Est. Laba: %{customdata}<extra></extra>",
                 )
             )
-            fig_trend.update_layout(xaxis_title="Bulan", yaxis_title="Nilai (Juta Rp)")
+            fig_trend.update_layout(xaxis_title="Bulan", yaxis_title=f"Nilai ({trend_unit})")
             render_chart(fig_trend, "Tren Omzet Bersih & Estimasi Laba Bulanan", height=390, has_legend=True)
 
         with col_r:
-            cat_plot = cat_sales.sort_values("Omzet_Rp", ascending=True)
-            max_cat_x = max((cat_plot["Omzet_Rp"].max() / 1e6) * 1.48, 1.0)
+            cat_plot = cat_sales.sort_values("Omzet_Rp", ascending=True).copy()
+            cat_div, cat_unit = get_rp_scale(cat_plot["Omzet_Rp"].max())
+            cat_plot["Omzet_Scaled"] = cat_plot["Omzet_Rp"] / cat_div
+            cat_plot["Omzet_Fmt"] = cat_plot["Omzet_Rp"].apply(fmt_rp_short)
+            max_cat_x = max(cat_plot["Omzet_Scaled"].max() * 1.48, 1.0)
             fig_cat = px.bar(
                 cat_plot,
-                x=cat_plot["Omzet_Rp"] / 1e6,
+                x="Omzet_Scaled",
                 y="Kategori",
                 orientation="h",
-                text=cat_plot.apply(lambda r: f"Rp{r['Omzet_Rp']/1e6:.1f}jt ({r['Kontribusi_%']:.1f}%)", axis=1),
+                text=cat_plot.apply(lambda r: f"{r['Omzet_Fmt']} ({r['Kontribusi_%']:.1f}%)", axis=1),
+                custom_data=["Omzet_Fmt", "Kontribusi_%"],
                 color_discrete_sequence=[PALETTE["sogan_dark"]],
             )
-            fig_cat.update_traces(textposition="outside", cliponaxis=False)
-            fig_cat.update_layout(xaxis_title="Omzet (Juta Rp)", yaxis_title="", xaxis_range=[0, max_cat_x])
+            fig_cat.update_traces(
+                textposition="outside",
+                cliponaxis=False,
+                hovertemplate="<b>%{y}</b><br>Omzet: %{customdata[0]} (%{customdata[1]:.1f}%)<extra></extra>",
+            )
+            fig_cat.update_layout(xaxis_title=f"Omzet ({cat_unit})", yaxis_title="", xaxis_range=[0, max_cat_x])
             render_chart(fig_cat, "Kontribusi Omzet per Kategori Produk", height=390, has_legend=False)
 
         col_p1, col_p2 = st.columns(2)
@@ -533,7 +592,7 @@ with tab1:
             )
             render_chart(
                 fig_pay,
-                "Komposisi Omzet berdasarkan Metode Pembayaran",
+                "Omzet berdasarkan Metode Pembayaran",
                 height=390,
                 has_legend=True,
                 legend_bottom=True,
@@ -647,7 +706,7 @@ with tab2:
 
     k1, k2, k3, k4 = st.columns(4)
     k1.metric("Total SKU Terfilter", f"{n_sku} SKU", help=f"Ready / Harga Tertera: {n_ready} | Pre-Order: {n_po}")
-    k2.metric("Komposisi Ready vs PO", f"{n_ready} Ready / {n_po} PO", help="Katalog mencatat status ketersediaan Ready vs Pre-Order (bukan stok gudang).")
+    k2.metric("Komposisi Ready vs PO", f"{n_ready} Ready / {n_po} PO", help="Katalog mencatat status ketersediaan Ready vs Pre-Order.")
     k3.metric("SKU 0 Penjualan", f"{n_zero_sales} SKU", help="Jumlah SKU yang belum terjual pada periode & filter aktif.")
     k4.metric(
         "Rata-rata Kelengkapan Katalog",
@@ -662,18 +721,27 @@ with tab2:
         top_sku = prod_sales_f.head(10).sort_values("Omzet_Rp", ascending=True).copy()
         top_sku["Label"] = top_sku["ID Produk"] + " — " + top_sku["Nama Produk"].str.slice(0, 22)
         top_sku["Status_Short"] = np.where(top_sku["Status_Harga"] == "Pre-Order", "Pre-Order", "Ready")
-        max_sku_x = max((top_sku["Omzet_Rp"].max() / 1e6) * 1.52, 1.0)
+        sku_div, sku_unit = get_rp_scale(top_sku["Omzet_Rp"].max())
+        top_sku["Omzet_Scaled"] = top_sku["Omzet_Rp"] / sku_div
+        top_sku["Omzet_Fmt"] = top_sku["Omzet_Rp"].apply(fmt_rp_short)
+        top_sku["Unit_Int"] = top_sku["Unit_Terjual"].astype(int)
+        max_sku_x = max(top_sku["Omzet_Scaled"].max() * 1.52, 1.0)
         fig_sku = px.bar(
             top_sku,
-            x=top_sku["Omzet_Rp"] / 1e6,
+            x="Omzet_Scaled",
             y="Label",
             color="Status_Short",
             orientation="h",
-            text=top_sku.apply(lambda r: f"Rp{r['Omzet_Rp']/1e6:.1f}jt ({int(r['Unit_Terjual'])} pcs)", axis=1),
+            text=top_sku.apply(lambda r: f"{r['Omzet_Fmt']} ({r['Unit_Int']} pcs)", axis=1),
+            custom_data=["Omzet_Fmt", "Unit_Int", "Status_Short"],
             color_discrete_map={"Ready": PALETTE["sogan_dark"], "Pre-Order": PALETTE["gold"]},
         )
-        fig_sku.update_traces(textposition="outside", cliponaxis=False)
-        fig_sku.update_layout(xaxis_title="Omzet (Juta Rp)", yaxis_title="", xaxis_range=[0, max_sku_x])
+        fig_sku.update_traces(
+            textposition="outside",
+            cliponaxis=False,
+            hovertemplate="<b>%{y}</b><br>Omzet: %{customdata[0]}<br>Unit: %{customdata[1]} pcs<br>Status: %{customdata[2]}<extra></extra>",
+        )
+        fig_sku.update_layout(xaxis_title=f"Omzet ({sku_unit})", yaxis_title="", xaxis_range=[0, max_sku_x])
         render_chart(fig_sku, "Top 10 Produk berdasarkan Omzet (Ready vs Pre-Order)", height=415, has_legend=True)
 
     with c_size:
@@ -745,9 +813,9 @@ with tab2:
         yaxis_title="Jumlah Aktivitas / Unit",
         yaxis_range=[0, max_hv_y],
     )
-    render_chart(fig_hv, "Top 8 Produk Paling Sering Dilihat vs Add-to-Cart & Unit Terjual", height=380, has_legend=True)
+    render_chart(fig_hv, "Top 8 Produk Paling Sering Dilihat vs Add to Cart & Unit Terjual", height=380, has_legend=True)
     st.caption(
-        "Insight Bisnis: Mayoritas produk ber-view tinggi namun 0 Add-to-Cart adalah koleksi Couture/Pre-Order tanpa nominal harga eksplisit—menunjukkan perlunya rentang harga indikatif & tombol konsultasi langsung."
+        "Insight Bisnis: Mayoritas produk dengan view tinggi namun 0 Add to Cart adalah koleksi Pre-Order tanpa nominal harga eksplisit menunjukkan perlunya rentang harga indikatif."
     )
 
     st.markdown('<div class="section-title">C. Audit Kelengkapan 6 Atribut Inti Katalog (Target ≥ 80%)</div>', unsafe_allow_html=True)
@@ -865,7 +933,7 @@ with tab3:
         help="Persentase pembeli aktif yang melakukan transaksi berulang minimal 2 kali.",
     )
     m4.metric(
-        "Rasio View-to-Cart",
+        "Rasio View to Cart",
         f"{v2c_rate:.1f}%",
         delta=f"{len(ev_all)} event | {n_sessions_ev} sesi",
         delta_color="off",
@@ -886,17 +954,26 @@ with tab3:
             )
             .sort_values("Total_Omzet_Rp", ascending=True)
         )
-        max_seg_x = max((seg_sum["Total_Omzet_Rp"].max() / 1e6) * 1.50, 1.0)
+        seg_div, seg_unit = get_rp_scale(seg_sum["Total_Omzet_Rp"].max())
+        seg_sum["Omzet_Scaled"] = seg_sum["Total_Omzet_Rp"] / seg_div
+        seg_sum["Omzet_Fmt"] = seg_sum["Total_Omzet_Rp"].apply(fmt_rp_short)
+        seg_sum["Pembeli_Aktif_Int"] = seg_sum["Pembeli_Aktif"].astype(int)
+        max_seg_x = max(seg_sum["Omzet_Scaled"].max() * 1.50, 1.0)
         fig_seg = px.bar(
             seg_sum,
-            x=seg_sum["Total_Omzet_Rp"] / 1e6,
+            x="Omzet_Scaled",
             y="segmen_preferensi",
             orientation="h",
-            text=seg_sum.apply(lambda r: f"Rp{r['Total_Omzet_Rp']/1e6:.1f}jt ({int(r['Pembeli_Aktif'])} aktif)", axis=1),
+            text=seg_sum.apply(lambda r: f"{r['Omzet_Fmt']} ({r['Pembeli_Aktif_Int']} aktif)", axis=1),
+            custom_data=["Omzet_Fmt", "Pembeli_Aktif_Int"],
             color_discrete_sequence=[PALETTE["sogan_mid"]],
         )
-        fig_seg.update_traces(textposition="outside", cliponaxis=False)
-        fig_seg.update_layout(xaxis_title="Omzet (Juta Rp)", yaxis_title="", xaxis_range=[0, max_seg_x])
+        fig_seg.update_traces(
+            textposition="outside",
+            cliponaxis=False,
+            hovertemplate="<b>%{y}</b><br>Total Omzet: %{customdata[0]}<br>Pembeli Aktif: %{customdata[1]}<extra></extra>",
+        )
+        fig_seg.update_layout(xaxis_title=f"Omzet ({seg_unit})", yaxis_title="", xaxis_range=[0, max_seg_x])
         render_chart(fig_seg, "Total Omzet per Segmen Preferensi Pelanggan", height=390, has_legend=False)
 
     with col_kota:
@@ -907,17 +984,25 @@ with tab3:
             .head(10)
             .sort_values("Total_Omzet_Rp", ascending=True)
         )
-        max_kota_x = max((kota_sum["Total_Omzet_Rp"].max() / 1e6) * 1.32, 1.0)
+        kota_div, kota_unit = get_rp_scale(kota_sum["Total_Omzet_Rp"].max())
+        kota_sum["Omzet_Scaled"] = kota_sum["Total_Omzet_Rp"] / kota_div
+        kota_sum["Omzet_Fmt"] = kota_sum["Total_Omzet_Rp"].apply(fmt_rp_short)
+        max_kota_x = max(kota_sum["Omzet_Scaled"].max() * 1.32, 1.0)
         fig_kota = px.bar(
             kota_sum,
-            x=kota_sum["Total_Omzet_Rp"] / 1e6,
+            x="Omzet_Scaled",
             y="kota",
             orientation="h",
-            text=kota_sum["Total_Omzet_Rp"].apply(lambda x: f"Rp{x/1e6:.1f}jt"),
+            text="Omzet_Fmt",
+            custom_data=["Omzet_Fmt", "Total_Order"],
             color_discrete_sequence=[PALETTE["indigo"]],
         )
-        fig_kota.update_traces(textposition="outside", cliponaxis=False)
-        fig_kota.update_layout(xaxis_title="Omzet (Juta Rp)", yaxis_title="", xaxis_range=[0, max_kota_x])
+        fig_kota.update_traces(
+            textposition="outside",
+            cliponaxis=False,
+            hovertemplate="<b>%{y}</b><br>Total Omzet: %{customdata[0]}<br>Total Order: %{customdata[1]:.0f}<extra></extra>",
+        )
+        fig_kota.update_layout(xaxis_title=f"Omzet ({kota_unit})", yaxis_title="", xaxis_range=[0, max_kota_x])
         render_chart(fig_kota, "Top 10 Kota Penyumbang Omzet (Domestik & Internasional)", height=390, has_legend=False)
 
     st.markdown('<div class="section-title">B. Funnel Aktivitas Storefront & Permintaan Pencarian Pelanggan</div>', unsafe_allow_html=True)
@@ -1104,19 +1189,25 @@ with tab4:
                     "Pelanggan": n_tot,
                     "Pembeli": n_buy,
                     "Conversion_Rate_%": round(n_buy / n_tot * 100, 1) if n_tot else 0.0,
-                    "Rata2_Belanja_Jt": round((tot_sp / n_tot) / 1e6, 2) if n_tot else 0.0,
+                    "Rata2_Belanja_Rp": (tot_sp / n_tot) if n_tot else 0.0,
                 }
             )
         conv_df = pd.DataFrame(conv_rows)
+        conv_df["Rata2_Belanja_Fmt"] = conv_df["Rata2_Belanja_Rp"].apply(fmt_rp_short)
         fig_conv = px.bar(
             conv_df,
             x="Kelompok",
             y="Conversion_Rate_%",
-            text=conv_df.apply(lambda r: f"{r['Conversion_Rate_%']:.1f}% (Rp{r['Rata2_Belanja_Jt']:.1f}jt)", axis=1),
+            text=conv_df.apply(lambda r: f"{r['Conversion_Rate_%']:.1f}% ({r['Rata2_Belanja_Fmt']})", axis=1),
+            custom_data=["Rata2_Belanja_Fmt", "Pembeli", "Pelanggan"],
             color="Kelompok",
             color_discrete_map={"Pernah Pakai Chatbot": PALETTE["sogan_mid"], "Tidak Pakai Chatbot": PALETTE["indigo"]},
         )
-        fig_conv.update_traces(textposition="outside", cliponaxis=False)
+        fig_conv.update_traces(
+            textposition="outside",
+            cliponaxis=False,
+            hovertemplate="<b>%{x}</b><br>Conversion Rate: %{y:.1f}% (%{customdata[1]}/%{customdata[2]})<br>Rata-rata Belanja: %{customdata[0]}<extra></extra>",
+        )
         fig_conv.update_layout(yaxis_range=[0, 108], xaxis_title="", yaxis_title="Conversion Rate (%)")
         render_chart(fig_conv, "Perbandingan Konversi: Pengguna Chatbot vs Non-Chatbot", height=350, has_legend=False)
 
