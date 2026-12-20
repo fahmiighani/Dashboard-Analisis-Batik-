@@ -51,7 +51,7 @@ Dashboard-Analisis-Batik-/
 │   ├── __init__.py
 │   └── data_loader.py              # Modul pembacaan, pembersihan, caching, dan kalkulasi data
 ├── app.py                          # Aplikasi utama dashboard Streamlit
-├── eda_bisnis.py                   # Skrip EDA operasional & bisnis (4 pilar)
+├── eda_bisnis.py                   # Skrip EDA operasional & bisnis (4 tab)
 ├── eda_rm1_rm2.py                  # Skrip EDA audit kelengkapan katalog & cakupan FAQ
 └── requirements.txt                # Daftar dependensi Python
 ```
@@ -74,7 +74,7 @@ Seluruh data sumber tersimpan pada direktori `data/`:
 
 ---
 
-## Teknologi yang Digunakan
+## Teknis yang Digunakan
 
 - **Bahasa Pemrograman:** Python 3.12
 - **Framework Dashboard:** Streamlit
